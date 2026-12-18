@@ -33,6 +33,7 @@ class FoldController;
 class SubsController;
 class BaseGrid;
 class TextSelectionController;
+class TranslationHints;
 class VideoController;
 class VideoDisplay;
 class wxWindow;
@@ -54,6 +55,7 @@ struct Context {
 	std::unique_ptr<VideoController> videoController;
 	std::unique_ptr<AudioController> audioController;
 	std::unique_ptr<InitialLineState> initialLineState;
+	std::unique_ptr<TranslationHints> translationHints;
 	std::unique_ptr<SearchReplaceEngine> search;
 	std::unique_ptr<Path> path;
 

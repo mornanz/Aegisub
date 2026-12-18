@@ -47,6 +47,7 @@
 #include "../selection_controller.h"
 #include "../subs_controller.h"
 #include "../text_selection_controller.h"
+#include "../translation_hints.h"
 #include "../utils.h"
 #include "../video_controller.h"
 
@@ -1266,6 +1267,50 @@ struct edit_insert_original final : public Command {
 	}
 };
 
+bool insert_suggestion(agi::Context *c) {
+	AssDialogue *line = c->selectionController->GetActiveLine();
+	if (!line) return false;
+	TranslationHint const *hint = c->translationHints->ForLine(line);
+	if (!hint) return false;
+
+	line->Text = hint->text;
+	c->ass->Commit(_("insert suggestion"), AssFile::COMMIT_DIAG_TEXT, -1, line);
+	return true;
+}
+
+struct edit_suggestion_insert final : public Command {
+	CMD_NAME("edit/suggestion/insert")
+	STR_DISP("Insert Suggestion")
+	STR_MENU("Insert Suggestion")
+	STR_HELP("Replace the active line's text with the translation suggestion from the sidecar file")
+	CMD_TYPE(COMMAND_VALIDATE)
+
+	bool Validate(const agi::Context *c) override {
+		return c->translationHints->ForLine(c->selectionController->GetActiveLine()) != nullptr;
+	}
+
+	void operator()(agi::Context *c) override {
+		insert_suggestion(c);
+	}
+};
+
+struct edit_suggestion_insert_next final : public Command {
+	CMD_NAME("edit/suggestion/insert_next")
+	STR_DISP("Insert Suggestion and Next")
+	STR_MENU("Insert Suggestion and Next")
+	STR_HELP("Replace the active line's text with the translation suggestion and move to the next line")
+	CMD_TYPE(COMMAND_VALIDATE)
+
+	bool Validate(const agi::Context *c) override {
+		return c->translationHints->ForLine(c->selectionController->GetActiveLine()) != nullptr;
+	}
+
+	void operator()(agi::Context *c) override {
+		if (insert_suggestion(c))
+			c->selectionController->NextLine();
+	}
+};
+
 }
 
 namespace cmd {
@@ -1300,6 +1345,8 @@ namespace cmd {
 		reg(std::make_unique<edit_undo>());
 		reg(std::make_unique<edit_revert>());
 		reg(std::make_unique<edit_insert_original>());
+		reg(std::make_unique<edit_suggestion_insert>());
+		reg(std::make_unique<edit_suggestion_insert_next>());
 		reg(std::make_unique<edit_clear>());
 		reg(std::make_unique<edit_clear_text>());
 	}

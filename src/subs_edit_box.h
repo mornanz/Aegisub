@@ -103,11 +103,16 @@ class SubsEditBox final : public wxPanel {
 	wxRadioButton *by_frame;
 	wxTextCtrl *char_count;
 	wxCheckBox *split_box;
+	wxCheckBox *suggestion_box;
 
 	wxSizer *top_sizer;
 	wxSizer *middle_right_sizer;
 	wxSizer *middle_left_sizer;
 	wxSizer *bottom_sizer;
+	wxSizer *suggestion_sizer;
+
+	/// Is the suggestion panel currently shown?
+	bool suggestions_shown = false;
 
 	void SetControlsState(bool state);
 	/// @brief Update times of selected lines
@@ -159,6 +164,10 @@ class SubsEditBox final : public wxPanel {
 	void OnSize(wxSizeEvent &event);
 	void OnSplit(wxCommandEvent&);
 	void DoOnSplit(bool show_original);
+	void OnSuggestionToggle(wxCommandEvent&);
+	/// Show or hide the suggestion panel and refresh its text for the active line
+	void UpdateSuggestion();
+	void ShowSuggestionPanel(bool show);
 
 	void SetPlaceholderCtrl(wxControl *ctrl, wxString const& value);
 
@@ -204,6 +213,8 @@ class SubsEditBox final : public wxPanel {
 
 	SubsTextEditCtrl *edit_ctrl;
 	wxTextCtrl *secondary_editor;
+	/// Read-only view of the translation suggestion for the active line
+	wxTextCtrl *suggestion_editor;
 
 public:
 	/// @brief Constructor

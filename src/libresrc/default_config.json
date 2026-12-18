@@ -406,6 +406,7 @@
 		},
 		"Provider" : "libass",
 		"Show Original": false,
+		"Show Suggestions": true,
 		"Time Edit" : {
 			"Insert Mode" : true
 		}

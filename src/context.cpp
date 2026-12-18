@@ -28,6 +28,7 @@
 #include "selection_controller.h"
 #include "subs_controller.h"
 #include "text_selection_controller.h"
+#include "translation_hints.h"
 #include "video_controller.h"
 
 #include <libaegisub/path.h>
@@ -44,6 +45,7 @@ Context::Context()
 , videoController(std::make_unique<VideoController>(this))
 , audioController(std::make_unique<AudioController>(this))
 , initialLineState(std::make_unique<InitialLineState>(this))
+, translationHints(std::make_unique<TranslationHints>(this))
 , search(std::make_unique<SearchReplaceEngine>(this))
 , path(std::make_unique<Path>(*config::path))
 , dialog(std::make_unique<DialogManager>())

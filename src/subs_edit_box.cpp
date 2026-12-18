@@ -44,6 +44,7 @@
 #include "include/aegisub/context.h"
 #include "include/aegisub/hotkey.h"
 #include "initial_line_state.h"
+#include "translation_hints.h"
 #include "options.h"
 #include "placeholder_ctrl.h"
 #include "project.h"
@@ -191,6 +192,11 @@ SubsEditBox::SubsEditBox(wxWindow *parent, agi::Context *context)
 	split_box->Bind(wxEVT_CHECKBOX, &SubsEditBox::OnSplit, this);
 	middle_right_sizer->Add(split_box, wxSizerFlags().Center().Left());
 
+	suggestion_box = new wxCheckBox(this,-1,_("Suggestions"));
+	suggestion_box->SetToolTip(_("Show the translation suggestion for the active line below the edit box. Suggestions are read from the sidecar file <subtitles>.hints.json written by an external tool; the panel only appears when that file exists."));
+	suggestion_box->Bind(wxEVT_CHECKBOX, &SubsEditBox::OnSuggestionToggle, this);
+	middle_right_sizer->Add(suggestion_box, wxSizerFlags().Center().Left().Border(wxLEFT, 5));
+
 	// Main sizer
 	wxSizer *main_sizer = new wxBoxSizer(wxVERTICAL);
 	main_sizer->Add(top_sizer,0,wxEXPAND | wxALL,3);
@@ -215,6 +221,18 @@ SubsEditBox::SubsEditBox(wxWindow *parent, agi::Context *context)
 	main_sizer->Add(bottom_sizer);
 	main_sizer->Hide(bottom_sizer);
 
+	// Translation suggestion panel (below the editor, read-only)
+	suggestion_editor = new wxTextCtrl(this, -1, "", wxDefaultPosition, FromDIP(wxSize(300,40)), (OPT_GET("App/Dark Mode")->GetBool() ? wxBORDER_SIMPLE : wxBORDER_SUNKEN) | wxTE_MULTILINE | wxTE_READONLY);
+	suggestion_editor->SetToolTip(_("Translation suggestion for the active line"));
+	main_sizer->Add(suggestion_editor,1,wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM,3);
+	main_sizer->Hide(suggestion_editor);
+
+	suggestion_sizer = new wxBoxSizer(wxHORIZONTAL);
+	suggestion_sizer->Add(MakeBottomButton("edit/suggestion/insert"), wxSizerFlags().Border(wxRIGHT));
+	suggestion_sizer->Add(MakeBottomButton("edit/suggestion/insert_next"));
+	main_sizer->Add(suggestion_sizer);
+	main_sizer->Hide(suggestion_sizer);
+
 	SetSizerAndFit(main_sizer);
 
 	edit_ctrl->Bind(wxEVT_STC_MODIFIED, &SubsEditBox::OnChange, this);
@@ -237,6 +255,7 @@ SubsEditBox::SubsEditBox(wxWindow *parent, agi::Context *context)
 		context->selectionController->AddActiveLineListener(&SubsEditBox::OnActiveLineChanged, this),
 		context->selectionController->AddSelectionListener(&SubsEditBox::OnSelectedSetChanged, this),
 		context->initialLineState->AddChangeListener(&SubsEditBox::OnLineInitialTextChanged, this),
+		context->translationHints->AddChangeListener(&SubsEditBox::UpdateSuggestion, this),
 	 });
 
 	context->textSelectionController->SetControl(edit_ctrl);
@@ -247,6 +266,8 @@ SubsEditBox::SubsEditBox(wxWindow *parent, agi::Context *context)
 		split_box->SetValue(true);
 		DoOnSplit(true);
 	}
+	suggestion_box->SetValue(OPT_GET("Subtitle/Show Suggestions")->GetBool());
+	UpdateSuggestion();
 }
 
 SubsEditBox::~SubsEditBox() {
@@ -354,6 +375,7 @@ void SubsEditBox::UpdateFields(int type, bool repopulate_lists) {
 	if (type & AssFile::COMMIT_DIAG_TEXT) {
 		edit_ctrl->SetTextTo(line->Text);
 		UpdateCharacterCount(line->Text);
+		UpdateSuggestion();
 	}
 
 	if (type & AssFile::COMMIT_DIAG_META) {
@@ -408,7 +430,10 @@ void SubsEditBox::OnActiveLineChanged(AssDialogue *new_line) {
 	line = new_line;
 	commit_id = -1;
 
+	// Pick up a sidecar written or rewritten while the file was open
+	c->translationHints->Refresh();
 	UpdateFields(AssFile::COMMIT_DIAG_FULL, false);
+	if (!line) UpdateSuggestion();
 }
 
 void SubsEditBox::OnSelectedSetChanged() {
@@ -599,6 +624,44 @@ void SubsEditBox::DoOnSplit(bool show_original) {
 	wxSizer* parent_sizer = GetParent()->GetSizer();
 	if (parent_sizer) parent_sizer->Layout();
 	Thaw();
+}
+
+void SubsEditBox::OnSuggestionToggle(wxCommandEvent&) {
+	OPT_SET("Subtitle/Show Suggestions")->SetBool(suggestion_box->IsChecked());
+	UpdateSuggestion();
+}
+
+void SubsEditBox::ShowSuggestionPanel(bool show) {
+	if (show == suggestions_shown) return;
+	suggestions_shown = show;
+
+	Freeze();
+	GetSizer()->Show(suggestion_editor, show);
+	GetSizer()->Show(suggestion_sizer, show);
+	Fit();
+	SetMinSize(GetSize());
+	wxSizer* parent_sizer = GetParent()->GetSizer();
+	if (parent_sizer) parent_sizer->Layout();
+	Thaw();
+}
+
+void SubsEditBox::UpdateSuggestion() {
+	bool show = suggestion_box->IsChecked() && c->translationHints->Available();
+	ShowSuggestionPanel(show);
+	if (!show) return;
+
+	TranslationHint const *hint = line ? c->translationHints->ForLine(line) : nullptr;
+	if (!hint) {
+		suggestion_editor->ChangeValue(_("(no suggestion for this line)"));
+		return;
+	}
+
+	wxString text = to_wx(hint->text);
+	if (line->Text.get() == hint->text)
+		text = wxString(wxUniChar(0x2713)) + " " + text; // check mark: already inserted
+	if (!hint->note.empty())
+		text += "\n" + wxString(wxUniChar(0x2014)) + " " + to_wx(hint->note);
+	suggestion_editor->ChangeValue(text);
 }
 
 void SubsEditBox::OnStyleChange(wxCommandEvent &evt) {
